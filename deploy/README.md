@@ -1,4 +1,4 @@
-# Deploying Daily Set
+sp# Deploying Daily Set
 
 Production runs on a VPS managed by [topnetio](https://github.com/clxrityy/topnetio):
 Docker Compose behind a Cloudflare Tunnel, with no open ports besides SSH.
