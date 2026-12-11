@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { startSession as apiStart, submitSet, loadActiveSession } from './api'
 import type { Card, SubmitResult } from './api'
+import { markTutorialDone } from './tutorial'
 
 export function isValidSet(a: Card, b: Card, c: Card) {
     for (let i = 0; i < 4; i++) {
@@ -344,6 +345,8 @@ export function useGame() {
                 // Clear active session state
                 localStorage.removeItem(STORAGE_KEY)
             } catch { /* noop */ }
+            // A player who has completed a game doesn't need the tutorial again
+            markTutorialDone()
         }
     }, [complete, foundSets, startAt, board])
 

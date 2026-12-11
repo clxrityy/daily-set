@@ -9,7 +9,15 @@ function TrophyIcon() {
     )
 }
 
-export function MenuTab({ onOpenLeaderboard }: { readonly onOpenLeaderboard: () => void }) {
+function HelpIcon() {
+    return (
+        <svg viewBox="0 0 24 24" aria-hidden>
+            <path fill="currentColor" d="M12 2a10 10 0 1 1 0 20a10 10 0 0 1 0-20Zm0 2a8 8 0 1 0 0 16a8 8 0 0 0 0-16Zm0 11.5a1.25 1.25 0 1 1 0 2.5a1.25 1.25 0 0 1 0-2.5ZM12 6a3.5 3.5 0 0 1 1.6 6.6c-.5.3-.6.5-.6.9v.5h-2v-.5c0-1.3.6-2.1 1.6-2.7A1.5 1.5 0 1 0 10.5 9.5h-2A3.5 3.5 0 0 1 12 6Z" />
+        </svg>
+    )
+}
+
+export function MenuTab({ onOpenLeaderboard, onOpenHelp }: { readonly onOpenLeaderboard: () => void; readonly onOpenHelp?: () => void }) {
     return (
         <div className="menu-tab" role="region" aria-label="Menu">
             <div className="menu-inner">
@@ -17,6 +25,11 @@ export function MenuTab({ onOpenLeaderboard }: { readonly onOpenLeaderboard: () 
                 <div className="menu-item" aria-label="Theme">
                     <ThemeToggle />
                 </div>
+                {onOpenHelp && (
+                    <button type="button" className="menu-btn" aria-label="How to play" title="How to play" onClick={onOpenHelp}>
+                        <HelpIcon />
+                    </button>
+                )}
                 <button type="button" className="menu-btn" aria-label="Open leaderboard" title="Leaderboard" onClick={onOpenLeaderboard}>
                     <TrophyIcon />
                 </button>
