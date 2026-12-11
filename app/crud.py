@@ -1,5 +1,5 @@
 from sqlmodel import Session, create_engine, select as sqlmodel_select, col
-from passlib.context import CryptContext
+import bcrypt
 from . import models
 from datetime import datetime, timezone
 from sqlalchemy import func, select as sa_select, desc
@@ -94,15 +94,20 @@ def verify_session_token(db_session: Session, token: str) -> Optional[str]:
         return sid
     return None
 
-pwd = CryptContext(schemes=["bcrypt"], deprecated="auto")
 engine = None
+
+
+def hash_password(password: str) -> str:
+    # bcrypt only uses the first 72 bytes (bcrypt>=5 raises instead of truncating),
+    # so truncate explicitly to keep the behavior passlib had.
+    return bcrypt.hashpw(password.encode("utf-8")[:72], bcrypt.gensalt()).decode("ascii")
 
 
 def create_player(session: Session, username: str, password: str):
     q = session.exec(sqlmodel_select(models.Player).where(models.Player.username == username)).first()
     if q:
         return None
-    h = pwd.hash(password)
+    h = hash_password(password)
     p = models.Player(username=username, password_hash=h)
     session.add(p)
     session.commit()
