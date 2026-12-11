@@ -605,15 +605,50 @@ def leaderboard(
     
     actual_date = date or game.today_str()
     
-    # Try to get from cache first
+    # Try to get from cache first. The cache holds the full list so that
+    # requests with different limits don't see each other's truncated results.
     leaders = get_cached_leaderboard(actual_date)
     
     if leaders is None:
         # Get from database and cache
-        leaders = crud.get_leaderboard(session, actual_date, limit)
+        leaders = crud.get_leaderboard(session, actual_date, limit=None)
         cache_leaderboard(actual_date, leaders, ttl_minutes=5)  # Cache for 5 minutes
     
-    return {"date": actual_date, "leaders": leaders}
+    return {"date": actual_date, "leaders": leaders[:limit]}
+
+
+@app.get("/api/leaderboard/aggregate")
+def aggregate_leaderboard(
+    period: str = "weekly",
+    date: str = "",
+    limit: int = 25,
+    session: Session = Depends(get_session),
+    _: None = Depends(rate_limit_dependency(max_requests=20, window_seconds=60))
+):
+    """Weekly (Mon-Sun) or monthly leaderboard for the UTC calendar period containing `date`.
+
+    Ranked by days played (desc), then average effective time, best time and username.
+    """
+    from .cache import get_cached_aggregate_leaderboard, cache_aggregate_leaderboard
+
+    if period not in game.PERIODS:
+        raise HTTPException(status_code=400, detail="Invalid period. Use 'weekly' or 'monthly'")
+    if limit < 1 or limit > 100:
+        raise HTTPException(status_code=400, detail="Limit must be between 1 and 100")
+    anchor = _validate_date_param(date)
+    try:
+        start, end = game.period_bounds(period, anchor)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid date format. Use YYYY-MM-DD")
+
+    leaders = get_cached_aggregate_leaderboard(period, start)
+    if leaders is None:
+        leaders = crud.get_aggregate_leaderboard(session, start, end, limit=None)
+        # Past periods no longer change; the current one changes with each completion
+        ttl = 300 if end >= game.today_str() else 24 * 3600
+        cache_aggregate_leaderboard(period, start, leaders, ttl_seconds=ttl)
+
+    return {"period": period, "start": start, "end": end, "leaders": leaders[:limit]}
 
 
 def _validate_username_param(username: str) -> str:
