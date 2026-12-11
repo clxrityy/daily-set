@@ -10,6 +10,10 @@ vi.mock('../src/components/Leaderboard', () => ({
     ),
 }))
 
+vi.mock('../src/components/AggregateLeaderboard', () => ({
+    AggregateLeaderboard: ({ period }: { period: string }) => <div data-testid={`aggregate-${period}`} />,
+}))
+
 describe('LeaderboardPanel', () => {
     it('renders when open and closes via backdrop click', () => {
         const onClose = vi.fn()
@@ -31,7 +35,7 @@ describe('LeaderboardPanel', () => {
         expect(onClose).toHaveBeenCalled()
     })
 
-    it('switches tabs and shows stub content', () => {
+    it('switches between daily, weekly and monthly leaderboards', () => {
         const onClose = vi.fn()
         render(<LeaderboardPanel open={true} onClose={onClose} />)
 
@@ -40,11 +44,13 @@ describe('LeaderboardPanel', () => {
 
         // Switch to Weekly
         fireEvent.click(screen.getByRole('button', { name: /weekly/i }))
-        expect(screen.getByText(/weekly leaderboard coming soon/i)).toBeInTheDocument()
+        expect(screen.getByTestId('aggregate-weekly')).toBeInTheDocument()
+        expect(screen.queryByTestId('leaderboard')).not.toBeInTheDocument()
 
         // Switch to Monthly
         fireEvent.click(screen.getByRole('button', { name: /monthly/i }))
-        expect(screen.getByText(/monthly leaderboard coming soon/i)).toBeInTheDocument()
+        expect(screen.getByTestId('aggregate-monthly')).toBeInTheDocument()
+        expect(screen.queryByTestId('aggregate-weekly')).not.toBeInTheDocument()
 
         // Back to Daily
         fireEvent.click(screen.getByRole('button', { name: /daily/i }))

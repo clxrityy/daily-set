@@ -5,11 +5,15 @@ import { useGame } from './lib/game'
 // Lazy import heavy/optional panels to reduce initial JS
 const LeaderboardPanelLazy = React.lazy(() => import('./components/LeaderboardPanel').then(m => ({ default: m.LeaderboardPanel })))
 const LazyLeaderboard = React.lazy(() => import('./components/Leaderboard').then(m => ({ default: m.Leaderboard })))
+const LazyTutorial = React.lazy(() => import('./components/Tutorial').then(m => ({ default: m.Tutorial })))
+const LazyTutorialModal = React.lazy(() => import('./components/Tutorial').then(m => ({ default: m.TutorialModal })))
 import { loadStatus } from './lib/api'
 import { MenuTab } from './components/MenuTab'
 import { FoundSetsGallery } from './components/FoundSetsGallery'
 import { Footer } from './components/Footer'
 import { haptic } from './lib/haptics'
+import { fmtSeconds } from './lib/format'
+import { markTutorialDone, shouldAutoShowTutorial } from './lib/tutorial'
 // import type { Card } from './lib/api'
 
 const SKELETON_KEYS: readonly string[] = Array.from({ length: 12 }, (_, i) => `s-${i}`)
@@ -58,11 +62,12 @@ function InnerApp() {
     }, [completedDetail?.completed_at])
     // Set previews temporarily removed
 
-    const formatSeconds = (secs?: number) => {
-        if (secs == null) return '—'
-        const m = Math.floor(secs / 60).toString().padStart(2, '0')
-        const s = (secs % 60).toString().padStart(2, '0')
-        return `${m}:${s}`
+    // First-visit tutorial: expanded inline for first-timers, a link otherwise
+    const [tutorialExpanded, setTutorialExpanded] = useState(shouldAutoShowTutorial)
+    const [helpOpen, setHelpOpen] = useState(false)
+    const dismissTutorial = () => {
+        markTutorialDone()
+        setTutorialExpanded(false)
     }
 
     const todayLabel = useMemo(() => new Date().toLocaleDateString(undefined, {
@@ -89,6 +94,7 @@ function InnerApp() {
                 if (!alive) return
                 setCompletedToday(!!status.completed)
                 if (status.completed) {
+                    markTutorialDone()
                     setCompletedDetail({ seconds: status.seconds, placement: status.placement, completed_at: status.completed_at })
                 }
             })
@@ -122,6 +128,9 @@ function InnerApp() {
     }
 
     const onStart = async () => {
+        // Starting a game counts as dismissing the tutorial; "?" can replay it
+        markTutorialDone()
+        setTutorialExpanded(false)
         try {
             const res = await start(username)
             toasts.add({ severity: 'success', message: `Welcome, ${res.name}! Game session started.` })
@@ -150,12 +159,14 @@ function InnerApp() {
         return () => { if (rafId != null) cancelAnimationFrame(rafId) }
     }, [startAt, complete])
 
-    const mm = Math.floor(elapsed / 60).toString().padStart(2, '0')
-    const ss = (elapsed % 60).toString().padStart(2, '0')
-
     return (
         <div className="container">
-            <MenuTab onOpenLeaderboard={onOpenLeaderboard} />
+            <MenuTab onOpenLeaderboard={onOpenLeaderboard} onOpenHelp={() => setHelpOpen(true)} />
+            {helpOpen ? (
+                <Suspense fallback={null}>
+                    <LazyTutorialModal onClose={() => setHelpOpen(false)} />
+                </Suspense>
+            ) : null}
             {lbOpen ? (
                 <Suspense fallback={null}>
                     <LeaderboardPanelLazy open={lbOpen} onClose={() => setLbOpen(false)} />
@@ -163,7 +174,7 @@ function InnerApp() {
             ) : null}
             <div className="controls">
                 {startAt ? (
-                    <span id="timer" className="timer">{mm}:{ss}</span>
+                    <span id="timer" className="timer">{fmtSeconds(elapsed)}</span>
                 ) : null}
             </div>
 
@@ -180,7 +191,7 @@ function InnerApp() {
                                 <p className="overlay-hint">You’ve already completed today’s game. Come back tomorrow!</p>
                                 <div className="completed-stats">
                                     <div>
-                                        <strong>Your time:</strong> {formatSeconds(completedDetail?.seconds)}
+                                        <strong>Your time:</strong> {fmtSeconds(completedDetail?.seconds)}
                                     </div>
                                     <div>
                                         <strong>Placement:</strong>{' '}
@@ -224,6 +235,15 @@ function InnerApp() {
                                     <button className="overlay-btn" onClick={onStart}>Start Game</button>
                                 </div>
                                 <p className="overlay-hint">Your game will resume if you reload this page.</p>
+                                {tutorialExpanded ? (
+                                    <Suspense fallback={null}>
+                                        <LazyTutorial variant="inline" onDone={dismissTutorial} />
+                                    </Suspense>
+                                ) : (
+                                    <button type="button" className="tutorial-link tutorial-open" onClick={() => setTutorialExpanded(true)}>
+                                        How to spot a Set
+                                    </button>
+                                )}
                             </>
                         )}
                     </div>

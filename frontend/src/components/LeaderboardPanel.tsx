@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Leaderboard } from './Leaderboard'
+import { AggregateLeaderboard } from './AggregateLeaderboard'
 
 type TabKey = 'daily' | 'weekly' | 'monthly'
 
@@ -30,8 +31,8 @@ export function LeaderboardPanel({ open, onClose }: { readonly open: boolean; re
                 </div>
                 <div className="side-body">
                     {tab === 'daily' && <Leaderboard limit={25} realtime={true} />}
-                    {tab === 'weekly' && <div className="coming-soon">Weekly leaderboard coming soon…</div>}
-                    {tab === 'monthly' && <div className="coming-soon">Monthly leaderboard coming soon…</div>}
+                    {tab === 'weekly' && <AggregateLeaderboard key="weekly" period="weekly" />}
+                    {tab === 'monthly' && <AggregateLeaderboard key="monthly" period="monthly" />}
                 </div>
             </aside>
         </>
