@@ -10,7 +10,7 @@ def test_rotate_session_end2end(tmp_path):
     SQLModel.metadata.create_all(engine)
     crud.engine = engine
 
-    client = TestClient(app)
+    client = TestClient(app, base_url="https://testserver")
 
     # start a session (no username)
     resp = client.post('/api/start_session', json={})
@@ -38,14 +38,14 @@ def test_non_owner_cannot_rotate(tmp_path):
     SQLModel.metadata.create_all(engine)
     crud.engine = engine
 
-    client = TestClient(app)
+    client = TestClient(app, base_url="https://testserver")
     # start a session as anon (creates player_token cookie)
     resp = client.post('/api/start_session', json={})
     sid = resp.json().get('session_id')
     assert sid is not None
 
     # new client with its own cookies attempts to rotate (has its own player_token)
-    client2 = TestClient(app)
+    client2 = TestClient(app, base_url="https://testserver")
     resp2 = client2.post('/api/start_session', json={})
     assert resp2.status_code == 200
     r = client2.post(f'/api/rotate_session/{sid}')
