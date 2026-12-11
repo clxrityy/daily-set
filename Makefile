@@ -5,7 +5,7 @@ PIP = $(VENV)/bin/pip
 UVICORN = $(VENV)/bin/uvicorn
 PYTEST = $(VENV)/bin/pytest
 
-.PHONY: help venv install init-db run run-dev test test-backend test-frontend clean dev frontend-install frontend-dev frontend-build deploy db-reset load-test realtime-dev nats-dev realtime-build
+.PHONY: help venv install init-db run run-dev test test-backend test-frontend clean dev frontend-install frontend-dev frontend-build docker-build db-reset load-test realtime-dev nats-dev realtime-build
 
 help:
 	@echo "Targets:"
@@ -19,7 +19,7 @@ help:
 	@echo "  make frontend-install - install frontend deps"
 	@echo "  make frontend-dev     - start Vite dev server"
 	@echo "  make frontend-build   - build React app into app/static/dist"
-	@echo "  make deploy      - build frontend and deploy with fly deploy"
+	@echo "  make docker-build - build the app and realtime Docker images (as deployed)"
 	@echo "  make realtime-dev - run Go realtime gateway (requires Go)"
 	@echo "  make nats-dev     - run local NATS broker via docker (requires Docker)"
 	@echo "  make realtime-build - build Go realtime binary"
@@ -62,10 +62,10 @@ frontend-dev:
 frontend-build:
 	cd frontend && npm run build
 
-deploy: frontend-build
-	bash scripts/deploy_nats.sh
-	bash scripts/deploy_realtime.sh
-	bash scripts/deploy.sh
+# Build production images locally (same Dockerfiles topnet builds on the VPS)
+docker-build:
+	docker build -t daily-set .
+	docker build -t daily-set-realtime realtime
 
 # Delete local SQLite DB and re-initialize schema
 db-reset: install

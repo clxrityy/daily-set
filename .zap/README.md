@@ -3,7 +3,7 @@ ZAP Baseline reports
 How to run
 
 - Go to GitHub → Actions → “ZAP Baseline Scan”.
-- Click “Run workflow”, set the target URL if needed (defaults to https://daily-set.fly.dev), then run.
+- Click “Run workflow”, set the target URL if needed (defaults to https://set.clxrity.xyz), then run.
 
 Where to view results
 

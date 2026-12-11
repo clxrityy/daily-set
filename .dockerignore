@@ -1,5 +1,16 @@
-fly.toml
 .git/
+.github/
 __pycache__/
 .envrc
+.env
 .venv/
+*venv/
+node_modules/
+frontend/node_modules/
+app/static/dist/
+*.db
+*coverage*
+tests/
+frontend/tests/
+realtime/
+deploy/

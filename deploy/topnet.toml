@@ -1,0 +1,49 @@
+# topnet project file for Daily Set (https://github.com/clxrityy/topnetio).
+#
+# Copy this file into your estate as `projects/daily-set.toml`, set `host` to
+# the estate's host name, and point the `op://` references at your vault.
+# See deploy/README.md for the full deploy and cutover steps.
+#
+#   set.clxrity.xyz     -> app (FastAPI API, built frontend, and its own /ws)
+#   rt.set.clxrity.xyz  -> realtime (Go WebSocket gateway)
+#   nats                -> private broker, reachable only by app and realtime
+project = "daily-set"
+host = "vps1"
+
+# Private message broker with JetStream persisted to a volume.
+[services.nats]
+image = "docker.io/library/nats:2.10-alpine"
+command = ["-js", "-sd", "/data", "-m", "8222"]
+ports = { client = { port = 4222, scheme = "nats" }, monitor = { port = 8222, scheme = "http" } }
+volumes = { data = "/data" }
+
+# FastAPI backend. The image builds the frontend too (see the root Dockerfile).
+[services.app]
+# Pin `ref` to a commit SHA for reproducible deploys.
+build = { git = "https://github.com/clxrityy/daily-set.git", ref = "main" }
+ports = { http = { port = 8001, scheme = "http" } }
+health = { path = "/health", port = "http" }
+routes = [{ hostname = "set.clxrity.xyz" }]
+connects = ["nats.client"]
+volumes = { data = "/data" }
+
+[services.app.env]
+COOKIE_SECURE = "1"
+PORT = "8001"
+DATABASE_URL = "sqlite:////data/set.db"
+NATS_URL = "${nats.client.url}"
+
+[services.app.secrets]
+SESSION_SECRET = "op://infra/daily-set/session-secret-replace-me"
+
+# WebSocket gateway bridging browsers to NATS. Deployed and public, but the
+# frontend only uses it when built with VITE_REALTIME_WS_URL set (it currently
+# is not, so browsers use the backend's /ws).
+[services.realtime]
+build = { git = "https://github.com/clxrityy/daily-set.git", ref = "main", context = "realtime" }
+ports = { http = { port = 8081, scheme = "http" } }
+health = { path = "/health", port = "http" }
+routes = [{ hostname = "rt.set.clxrity.xyz" }]
+connects = ["nats.client"]
+env = { REALTIME_ADDR = ":8081", NATS_URL = "${nats.client.url}" }
+secrets = { REALTIME_JWT_SECRET = "op://infra/daily-set/realtime-jwt-secret-replace-me" }

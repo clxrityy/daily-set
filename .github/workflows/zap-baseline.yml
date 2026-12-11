@@ -12,7 +12,7 @@ on:
       target:
         description: "Target URL to scan"
         required: true
-        default: "https://daily-set.fly.dev"
+        default: "https://set.clxrity.xyz"
 
 jobs:
   zap_scan:

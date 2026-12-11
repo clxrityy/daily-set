@@ -272,7 +272,7 @@ def _origin_from_url(u: str):
 
 # Base allowed origins
 allowed_origins = [
-    "https://daily-set.fly.dev",  # Production domain
+    "https://set.clxrity.xyz",  # Production domain
     "http://localhost:3000",      # Local development
     "http://localhost:8000",      # Local FastAPI server
     "http://127.0.0.1:3000",      # Alternative localhost

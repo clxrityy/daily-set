@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://daily-set.fly.dev/sitemap.xml
+Sitemap: https://set.clxrity.xyz/sitemap.xml

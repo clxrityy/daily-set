@@ -32,7 +32,7 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 - DATABASE_URL: DB URL (default `sqlite:///./set.db`)
 - COOKIE_SECURE: `1` to set `Secure` on auth cookies (prod), default `0`
-- NATS_URL: if set, backend publishes updates to NATS (e.g. `nats://127.0.0.1:4222` locally or `nats://daily-set-nats.internal:4222` on Fly)
+- NATS_URL: if set, backend publishes updates to NATS (e.g. `nats://127.0.0.1:4222` locally or `nats://daily-set--nats:4222` in production)
 - ENABLE_TEST_ENDPOINTS: `1` enables WS test hook used by tests
 
 ## Key endpoints
@@ -66,13 +66,14 @@ Local/dev values:
 
 - NATS_URL: `nats://127.0.0.1:4222` (started by `make dev`)
 
-Fly (prod) values:
+Production values (set in [`deploy/topnet.toml`](../deploy/topnet.toml)):
 
-- NATS_URL: `nats://daily-set-nats.internal:4222` (private Fly network)
+- NATS_URL: `nats://daily-set--nats:4222` (private network rendered by topnet)
+- DATABASE_URL: `sqlite:////data/set.db` (persistent volume)
 
 ## CORS and security
 
-- CORS allows origins for local dev and `https://daily-set.fly.dev` (see `app/main.py`).
+- CORS allows origins for local dev and `https://set.clxrity.xyz` (see `app/main.py`).
 - Security headers: CSP, HSTS, COOP, etc. applied via middleware.
 - Cookies default to `SameSite=Lax`; set `COOKIE_SECURE=1` in production.
 
@@ -91,18 +92,13 @@ make test-backend
 make test
 ```
 
-## Deployment (Fly.io)
+## Deployment
 
-- Root `fly.toml` defines the backend app (`daily-set`).
-- Build frontend: `make frontend-build` (also run by `make deploy`).
-- Set secrets as needed (examples):
+- The root `Dockerfile` builds the frontend and the backend into one image.
+- The backend is deployed to a VPS with topnetio, along with the realtime gateway and NATS. See [`deploy/README.md`](../deploy/README.md).
+- Secrets: `SESSION_SECRET` (from 1Password via topnet).
 
-```bash
-fly secrets set NATS_URL=nats://daily-set-nats.internal:4222
-fly secrets set COOKIE_SECURE=1
-```
-
-Health check: `GET https://daily-set.fly.dev/health`.
+Health check: `GET https://set.clxrity.xyz/health`.
 
 ## Troubleshooting
 

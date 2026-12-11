@@ -1,8 +1,8 @@
 # Daily Set Realtime (Go)
 
-[![Live - daily-set-realtime](https://img.shields.io/badge/live-daily--set--realtime-5B21B6)](https://daily-set-realtime.fly.dev/)
-[![Health](https://img.shields.io/badge/health-%2Fhealth-brightgreen)](https://daily-set-realtime.fly.dev/health)
-[![Status](https://img.shields.io/website?url=https%3A%2F%2Fdaily-set-realtime.fly.dev%2Fhealth&label=status)](https://daily-set-realtime.fly.dev/health)
+[![Live - daily-set-realtime](https://img.shields.io/badge/live-daily--set--realtime-5B21B6)](https://rt.set.clxrity.xyz/)
+[![Health](https://img.shields.io/badge/health-%2Fhealth-brightgreen)](https://rt.set.clxrity.xyz/health)
+[![Status](https://img.shields.io/website?url=https%3A%2F%2Frt.set.clxrity.xyz%2Fhealth&label=status)](https://rt.set.clxrity.xyz/health)
 [![Go](https://img.shields.io/badge/Go-1.22-00ADD8?logo=go&logoColor=white)](https://go.dev/)
 
 A lightweight WebSocket gateway in Go that bridges clients to backend events via NATS.
@@ -41,15 +41,11 @@ A lightweight WebSocket gateway in Go that bridges clients to backend events via
 - `go build ./realtime && ./realtime`
 - Container: see Dockerfile in this folder
 
-## Deploy on Fly.io (separate app)
+## Deploy
 
-Option A: Deploy realtime as its own Fly app
+Deployed to the VPS with topnetio as the `realtime` service in [`deploy/topnet.toml`](../deploy/topnet.toml). See [`deploy/README.md`](../deploy/README.md).
 
-1. Install flyctl and login.
-2. From this folder (`realtime/`), configure:
-   - Set secrets: `fly secrets set REALTIME_JWT_SECRET=...`
-   - Set `NATS_URL` in `[env]` or with `fly secrets set NATS_URL=...`.
-3. Deploy:
-   - `fly deploy --app daily-set-realtime`
-4. Health check: GET `https://daily-set-realtime.fly.dev/health`
-5. Frontend WS URL: `wss://daily-set-realtime.fly.dev/ws`
+- Public at `https://rt.set.clxrity.xyz` (health: `/health`, WebSocket: `wss://rt.set.clxrity.xyz/ws`)
+- `NATS_URL` is `nats://daily-set--nats:4222` on the private network
+- `REALTIME_JWT_SECRET` comes from 1Password
+- The frontend only uses the gateway when it's built with `VITE_REALTIME_WS_URL` set; it isn't today, so browsers use the backend's `/ws`
