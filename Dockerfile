@@ -8,7 +8,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # --- Stage 2: Python runtime ---
-FROM python:3.12-alpine3.21
+FROM python:3.14-alpine3.21
 
 # Update system packages to fix vulnerabilities and add necessary build dependencies
 RUN apk update && \
