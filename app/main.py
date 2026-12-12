@@ -319,13 +319,16 @@ app.add_middleware(
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     # pydantic v2 puts the raw exception object under "ctx"; encode so it is JSON-safe
-    errors = jsonable_encoder(exc.errors())
+    # drop "input" (the rejected value) so secrets like passwords never reach logs or responses
+    errors = [
+        {k: v for k, v in error.items() if k != "input"}
+        for error in jsonable_encoder(exc.errors())
+    ]
     logger.warning("validation_error", extra={"method": request.method, "url": str(request.url), "errors": errors})
     return JSONResponse(
         status_code=422,
         content={
             "detail": errors,
-            "body": jsonable_encoder(exc.body),
             "message": "Input validation failed"
         }
     )
