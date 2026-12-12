@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { startSession as apiStart, submitSet, loadActiveSession } from './api'
 import type { Card, SubmitResult } from './api'
+import { markTutorialDone } from './tutorial'
 
 export function isValidSet(a: Card, b: Card, c: Card) {
     for (let i = 0; i < 4; i++) {
@@ -52,9 +53,9 @@ export function hasValidSets(board: ReadonlyArray<Card>, cleared?: ReadonlySet<n
 function randomUsername() {
     const adjectives = ["Swift", "Quick", "Clever", "Sharp", "Bright", "Smart", "Fast", "Keen", "Wise", "Bold"]
     const nouns = ["Ace", "Pro", "Star", "Bee", "Hawk", "Wolf", "Lynx", "Fox", "Owl", "Bear"]
-    const adjIdxArr = new Uint32Array(1); window.crypto.getRandomValues(adjIdxArr); const adj = adjectives[adjIdxArr[0] % adjectives.length];
-    const nounIdxArr = new Uint32Array(1); window.crypto.getRandomValues(nounIdxArr); const noun = nouns[nounIdxArr[0] % nouns.length];
-    const numArr = new Uint32Array(1); window.crypto.getRandomValues(numArr); const num = numArr[0] % 100;
+    const adjIdxArr = new Uint32Array(1); window.crypto.getRandomValues(adjIdxArr); const adj = adjectives[adjIdxArr[0]! % adjectives.length];
+    const nounIdxArr = new Uint32Array(1); window.crypto.getRandomValues(nounIdxArr); const noun = nouns[nounIdxArr[0]! % nouns.length];
+    const numArr = new Uint32Array(1); window.crypto.getRandomValues(numArr); const num = numArr[0]! % 100;
     const base = `${adj}${noun}${num}`.replace(/[^A-Za-z0-9_-]/g, '')
     return base.slice(0, 12)
 }
@@ -344,6 +345,8 @@ export function useGame() {
                 // Clear active session state
                 localStorage.removeItem(STORAGE_KEY)
             } catch { /* noop */ }
+            // A player who has completed a game doesn't need the tutorial again
+            markTutorialDone()
         }
     }, [complete, foundSets, startAt, board])
 

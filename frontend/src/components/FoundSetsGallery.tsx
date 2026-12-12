@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react'
 import type { Card } from '../lib/api'
 import { createSymbolSVG } from '../lib/svg'
 
-function MiniCard({ card }: { readonly card: Card }) {
+export function MiniCard({ card }: { readonly card: Card }) {
     const [shape, colorIdx, shading, count] = card
     const symbolsRef = useRef<HTMLDivElement>(null)
 

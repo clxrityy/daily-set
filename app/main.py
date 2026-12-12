@@ -2,16 +2,18 @@ from fastapi import FastAPI, Depends, HTTPException, Request, Response, WebSocke
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.exceptions import RequestValidationError
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from pathlib import Path
 from fastapi.responses import RedirectResponse, JSONResponse, FileResponse
 from sqlmodel import SQLModel, Session, create_engine, select
 from . import models, crud, game
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, field_validator
 from typing import List, Optional
 from .deps import get_session
 
 import asyncio
+from contextlib import asynccontextmanager
 import time
 import re
 from sqlmodel import Session as SQLSession
@@ -148,7 +150,15 @@ async def broadcast_event(event: dict):
 
 setup_logging(logging.INFO)
 logger = get_logger("app")
-app = FastAPI(title="Daily Set")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    on_startup()  # defined below; runs once when the server starts
+    yield
+
+
+app = FastAPI(title="Daily Set", lifespan=lifespan)
 
 # Enable gzip compression for text payloads (HTML, JS, CSS, JSON, etc.)
 app.add_middleware(GZipMiddleware, minimum_size=512)
@@ -308,12 +318,17 @@ app.add_middleware(
 # Add validation error handler for better debugging
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
-    logger.warning("validation_error", extra={"method": request.method, "url": str(request.url), "errors": exc.errors()})
+    # pydantic v2 puts the raw exception object under "ctx"; encode so it is JSON-safe
+    # drop "input" (the rejected value) so secrets like passwords never reach logs or responses
+    errors = [
+        {k: v for k, v in error.items() if k != "input"}
+        for error in jsonable_encoder(exc.errors())
+    ]
+    logger.warning("validation_error", extra={"method": request.method, "url": str(request.url), "errors": errors})
     return JSONResponse(
         status_code=422,
         content={
-            "detail": exc.errors(),
-            "body": exc.body,
+            "detail": errors,
             "message": "Input validation failed"
         }
     )
@@ -439,7 +454,6 @@ def cache_stats():
     })
 
 
-@app.on_event("startup")
 def on_startup():
     import os
     from .migrations import run_migrations
@@ -512,9 +526,10 @@ def get_daily(date: str = "", session: Session = Depends(get_session)):
 class CompleteRequest(BaseModel):
     username: str = Field(..., min_length=1, max_length=12)
     seconds: int = Field(..., ge=0, le=86400)  # 0 to 24 hours
-    date: str = Field("", regex=r'^(\d{4}-\d{2}-\d{2})?$')  # Optional date or empty string
+    date: str = Field("", pattern=r'^(\d{4}-\d{2}-\d{2})?$')  # Optional date or empty string
     
-    @validator('username')
+    @field_validator('username')
+    @classmethod
     def validate_username(cls, v):
         # Strip whitespace and sanitize
         v = v.strip()
@@ -533,7 +548,8 @@ class PlayerCreate(BaseModel):
     username: str = Field(..., min_length=1, max_length=12)
     password: str = Field(..., min_length=8, max_length=128)
     
-    @validator('username')
+    @field_validator('username')
+    @classmethod
     def validate_username(cls, v):
         # Strip whitespace and sanitize
         v = v.strip()
@@ -547,7 +563,8 @@ class PlayerCreate(BaseModel):
             raise ValueError('Username can only contain letters, numbers, underscore, and hyphen')
         return v
     
-    @validator('password')
+    @field_validator('password')
+    @classmethod
     def validate_password(cls, v):
         if len(v) < 8:
             raise ValueError('Password must be at least 8 characters long')
@@ -591,15 +608,50 @@ def leaderboard(
     
     actual_date = date or game.today_str()
     
-    # Try to get from cache first
+    # Try to get from cache first. The cache holds the full list so that
+    # requests with different limits don't see each other's truncated results.
     leaders = get_cached_leaderboard(actual_date)
     
     if leaders is None:
         # Get from database and cache
-        leaders = crud.get_leaderboard(session, actual_date, limit)
+        leaders = crud.get_leaderboard(session, actual_date, limit=None)
         cache_leaderboard(actual_date, leaders, ttl_minutes=5)  # Cache for 5 minutes
     
-    return {"date": actual_date, "leaders": leaders}
+    return {"date": actual_date, "leaders": leaders[:limit]}
+
+
+@app.get("/api/leaderboard/aggregate")
+def aggregate_leaderboard(
+    period: str = "weekly",
+    date: str = "",
+    limit: int = 25,
+    session: Session = Depends(get_session),
+    _: None = Depends(rate_limit_dependency(max_requests=20, window_seconds=60))
+):
+    """Weekly (Mon-Sun) or monthly leaderboard for the UTC calendar period containing `date`.
+
+    Ranked by days played (desc), then average effective time, best time and username.
+    """
+    from .cache import get_cached_aggregate_leaderboard, cache_aggregate_leaderboard
+
+    if period not in game.PERIODS:
+        raise HTTPException(status_code=400, detail="Invalid period. Use 'weekly' or 'monthly'")
+    if limit < 1 or limit > 100:
+        raise HTTPException(status_code=400, detail="Limit must be between 1 and 100")
+    anchor = _validate_date_param(date)
+    try:
+        start, end = game.period_bounds(period, anchor)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid date format. Use YYYY-MM-DD")
+
+    leaders = get_cached_aggregate_leaderboard(period, start)
+    if leaders is None:
+        leaders = crud.get_aggregate_leaderboard(session, start, end, limit=None)
+        # Past periods no longer change; the current one changes with each completion
+        ttl = 300 if end >= game.today_str() else 24 * 3600
+        cache_aggregate_leaderboard(period, start, leaders, ttl_seconds=ttl)
+
+    return {"period": period, "start": start, "end": end, "leaders": leaders[:limit]}
 
 
 def _validate_username_param(username: str) -> str:
@@ -664,13 +716,14 @@ def get_found_sets(
 
 class SubmitSetRequest(BaseModel):
     username: Optional[str] = Field(None, max_length=12)
-    indices: List[int] = Field(..., min_items=3, max_items=3)
+    indices: List[int] = Field(..., min_length=3, max_length=3)
     date: Optional[str] = None
     seconds: Optional[int] = Field(None, ge=0, le=86400)  # 0 to 24 hours
     session_id: Optional[str] = Field(None, max_length=100)
     session_token: Optional[str] = Field(None, max_length=200)  # Increased for session_id.signature format
     
-    @validator('username')
+    @field_validator('username')
+    @classmethod
     def validate_username(cls, v):
         if v is not None:
             # Strip whitespace and sanitize
@@ -685,7 +738,8 @@ class SubmitSetRequest(BaseModel):
                 raise ValueError('Username can only contain letters, numbers, underscore, and hyphen')
         return v
     
-    @validator('date')
+    @field_validator('date')
+    @classmethod
     def validate_date(cls, v):
         if v is not None and v != "":
             import re
@@ -693,7 +747,8 @@ class SubmitSetRequest(BaseModel):
                 raise ValueError('Date must be in YYYY-MM-DD format')
         return v
     
-    @validator('indices')
+    @field_validator('indices')
+    @classmethod
     def validate_indices(cls, v):
         if len(v) != 3:
             raise ValueError('Must provide exactly 3 card indices')
@@ -704,7 +759,8 @@ class SubmitSetRequest(BaseModel):
             raise ValueError('All card indices must be unique')
         return v
 
-    @validator('seconds', pre=True)
+    @field_validator('seconds', mode='before')
+    @classmethod
     def normalize_seconds(cls, v):
         # Allow missing/null seconds; coerce negatives to 0 and cap at 24h
         if v is None or v == "":
@@ -724,7 +780,8 @@ class StartSessionRequest(BaseModel):
     username: Optional[str] = Field(None, max_length=12)
     date: Optional[str] = None
     
-    @validator('username')
+    @field_validator('username')
+    @classmethod
     def validate_username(cls, v):
         if v is not None:
             # Strip whitespace and sanitize
@@ -739,7 +796,8 @@ class StartSessionRequest(BaseModel):
                 raise ValueError('Username can only contain letters, numbers, underscore, and hyphen')
         return v
     
-    @validator('date')
+    @field_validator('date')
+    @classmethod
     def validate_date(cls, v):
         if v is not None and v != "":
             import re

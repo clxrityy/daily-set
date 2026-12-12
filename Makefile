@@ -5,7 +5,7 @@ PIP = $(VENV)/bin/pip
 UVICORN = $(VENV)/bin/uvicorn
 PYTEST = $(VENV)/bin/pytest
 
-.PHONY: help venv install init-db run run-dev test test-backend test-frontend clean dev frontend-install frontend-dev frontend-build docker-build db-reset load-test realtime-dev nats-dev realtime-build
+.PHONY: help venv install init-db run run-dev test test-backend test-frontend clean dev frontend-install frontend-dev frontend-build docker-build db-reset load-test realtime-dev nats-dev realtime-build kill-port test-realtime
 
 help:
 	@echo "Targets:"
@@ -23,11 +23,13 @@ help:
 	@echo "  make realtime-dev - run Go realtime gateway (requires Go)"
 	@echo "  make nats-dev     - run local NATS broker via docker (requires Docker)"
 	@echo "  make realtime-build - build Go realtime binary"
+	@echo "  make kill-port    - kill port 8081 (for realtime dev)"
+	@echo "  make dev          - run full development environment (frontend + backend + realtime)"
 
 venv:
 	test -d $(VENV) || $(PY) -m venv $(VENV)
 
-install: venv
+install: venv frontend-install
 	$(PIP) install -r requirements.txt
 
 init-db: install
@@ -51,7 +53,7 @@ test-realtime:
 	cd realtime && go test
 
 clean:
-	rm -rf $(VENV) set.db __pycache__ .pytest_cache
+	rm -rf $(VENV) set.db __pycache__ .pytest_cache frontend/node_modules frontend/coverage .coverage tests/__pycache__ app/__pycache__ app/static/dist
 
 frontend-install:
 	cd frontend && npm install

@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1.7-labs
-FROM golang:tip-alpine3.22 AS build
+FROM golang:1.27-alpine AS build
 ARG TARGETARCH
 WORKDIR /app
-COPY go.mod ./
+COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
 RUN --mount=type=cache,target=/root/.cache/go-build \

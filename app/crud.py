@@ -1,5 +1,5 @@
 from sqlmodel import Session, create_engine, select as sqlmodel_select, col
-from passlib.context import CryptContext
+import bcrypt
 from . import models
 from datetime import datetime, timezone
 from sqlalchemy import func, select as sa_select, desc
@@ -94,15 +94,20 @@ def verify_session_token(db_session: Session, token: str) -> Optional[str]:
         return sid
     return None
 
-pwd = CryptContext(schemes=["bcrypt"], deprecated="auto")
 engine = None
+
+
+def hash_password(password: str) -> str:
+    # bcrypt only uses the first 72 bytes (bcrypt>=5 raises instead of truncating),
+    # so truncate explicitly to keep the behavior passlib had.
+    return bcrypt.hashpw(password.encode("utf-8")[:72], bcrypt.gensalt()).decode("ascii")
 
 
 def create_player(session: Session, username: str, password: str):
     q = session.exec(sqlmodel_select(models.Player).where(models.Player.username == username)).first()
     if q:
         return None
-    h = pwd.hash(password)
+    h = hash_password(password)
     p = models.Player(username=username, password_hash=h)
     session.add(p)
     session.commit()
@@ -119,10 +124,11 @@ def record_time(session: Session, player_id: int, date: str, seconds: int):
     session.add(comp)
     session.commit()
     
-    # Invalidate leaderboard cache for this date
+    # Invalidate leaderboard caches (daily + the week/month containing this date)
     try:
-        from .cache import invalidate_leaderboard_cache
+        from .cache import invalidate_leaderboard_cache, invalidate_aggregate_leaderboard_cache
         invalidate_leaderboard_cache(date)
+        invalidate_aggregate_leaderboard_cache(date)
     except ImportError:
         pass  # Cache module not available
     
@@ -191,6 +197,14 @@ def finish_session(session: Session, sid: str):
     return gs
 
 
+EFFECTIVE_DECAY = 0.88
+
+
+def _effective(best: int, sets_found: int) -> float:
+    """Best time reduced by 12% per additional set found beyond the first."""
+    return float(best) * (EFFECTIVE_DECAY ** max(0, int(sets_found) - 1))
+
+
 def get_leaderboard(session: Session, date: str, limit: int | None = 10):
     """Return list of {username, best, completed_at, sets_found, effective}.
     - best: minimum seconds for the date
@@ -245,11 +259,7 @@ def get_leaderboard(session: Session, date: str, limit: int | None = 10):
     for username, best, completed_at, sets_found in rows:
         best_int = int(best) if best is not None else None
         sets_int = int(sets_found or 0)
-        # Calculate effective time reduction
-        extra = max(0, sets_int - 1)
-        effective = None
-        if best_int is not None:
-            effective = float(best_int) * (0.88 ** extra)
+        effective = _effective(best_int, sets_int) if best_int is not None else None
         leaders.append({
             'username': username,
             'best': best_int,
@@ -305,8 +315,7 @@ def get_player_daily_status(session: Session, player_id: int, date: str):
     ).scalar() or 0
 
     # Effective time for this player
-    extra = max(0, int(sets_found) - 1)
-    effective = float(best_secs) * (0.88 ** extra)
+    effective = _effective(best_secs, int(sets_found))
 
     # Placement: compute via effective ranking
     all_leaders = get_leaderboard(session, date, limit=None)
@@ -340,3 +349,74 @@ def get_player_daily_status(session: Session, player_id: int, date: str):
     'sets_found': int(sets_found),
     'effective': effective,
     }
+
+
+def get_aggregate_leaderboard(session: Session, start: str, end: str, limit: int | None = None):
+    """Aggregate daily results per player over the inclusive date range [start, end].
+
+    Returns a list of {username, days_played, avg_effective, best, total_sets} where
+    - days_played: number of distinct days with a completion
+    - avg_effective: mean of each day's effective time (see _effective)
+    - best: fastest daily best time in the range
+    - total_sets: found sets on the days the player completed
+    Sorted by days_played desc, then avg_effective, best and username ascending.
+    """
+    # Best seconds per (player, day)
+    best_rows = session.execute(
+        sa_select(
+            models.Completion.player_id,
+            models.Completion.date,
+            func.min(models.Completion.seconds),
+        )
+        .where(models.Completion.date >= start)
+        .where(models.Completion.date <= end)
+        .group_by(models.Completion.player_id, models.Completion.date)
+    ).all()
+    if not best_rows:
+        return []
+
+    # Found sets per (player, day)
+    set_rows = session.execute(
+        sa_select(
+            models.FoundSet.player_id,
+            models.FoundSet.date,
+            func.count(models.FoundSet.id),
+        )
+        .where(models.FoundSet.date >= start)
+        .where(models.FoundSet.date <= end)
+        .group_by(models.FoundSet.player_id, models.FoundSet.date)
+    ).all()
+    sets_by_day = {(pid, d): int(n or 0) for pid, d, n in set_rows}
+
+    player_ids = {pid for pid, _, _ in best_rows}
+    names = dict(session.execute(
+        sa_select(models.Player.id, models.Player.username)
+        .where(col(models.Player.id).in_(player_ids))
+    ).all())
+
+    per_player: dict[int, dict] = {}
+    for pid, day, best in best_rows:
+        if best is None or pid not in names:
+            continue
+        best_int = int(best)
+        sets_found = sets_by_day.get((pid, day), 0)
+        agg = per_player.setdefault(pid, {'days': 0, 'eff_sum': 0.0, 'best': best_int, 'sets': 0})
+        agg['days'] += 1
+        agg['eff_sum'] += _effective(best_int, sets_found)
+        agg['best'] = min(agg['best'], best_int)
+        agg['sets'] += sets_found
+
+    leaders = [
+        {
+            'username': names[pid],
+            'days_played': a['days'],
+            'avg_effective': a['eff_sum'] / a['days'],
+            'best': a['best'],
+            'total_sets': a['sets'],
+        }
+        for pid, a in per_player.items()
+    ]
+    leaders.sort(key=lambda r: (-r['days_played'], r['avg_effective'], r['best'], r['username']))
+    if isinstance(limit, int) and limit > 0:
+        return leaders[:limit]
+    return leaders

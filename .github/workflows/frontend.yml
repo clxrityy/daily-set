@@ -25,25 +25,20 @@ jobs:
         working-directory: frontend
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Use Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "22"
           cache: "npm"
-          cache-dependency-path: frontend/package.json
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Lint (optional)
-        run: |
-          if [ -f .eslintrc* ] || [ -d .eslint* ]; then
-            npx eslint . || true
-          else
-            echo "No ESLint config; skipping lint"
-          fi
+      - name: Typecheck
+        run: npx tsc --noEmit
 
       - name: Test
         run: npm test
@@ -54,7 +49,7 @@ jobs:
         run: npm run build
 
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v4
+        uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ./frontend/coverage/lcov.info

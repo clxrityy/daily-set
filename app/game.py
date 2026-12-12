@@ -1,3 +1,4 @@
+import calendar
 import datetime
 import itertools
 import random
@@ -34,6 +35,28 @@ def find_sets(board):
 def today_str():
     # Use UTC date to ensure the daily boundary is consistent globally
     return datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+
+
+PERIODS = ("weekly", "monthly")
+
+
+def period_bounds(period: str, anchor: str = "") -> tuple[str, str]:
+    """Return inclusive (start, end) YYYY-MM-DD bounds of the calendar period containing anchor.
+
+    - weekly: Monday through Sunday
+    - monthly: 1st through last day of the month
+    An empty anchor means today (UTC). Raises ValueError for an unknown period or bad date.
+    """
+    if period not in PERIODS:
+        raise ValueError(f"Unknown period: {period}")
+    day = datetime.date.fromisoformat(anchor or today_str())
+    if period == "weekly":
+        start = day - datetime.timedelta(days=day.weekday())
+        end = start + datetime.timedelta(days=6)
+    else:
+        start = day.replace(day=1)
+        end = day.replace(day=calendar.monthrange(day.year, day.month)[1])
+    return start.isoformat(), end.isoformat()
 
 
 def daily_board(date: str = "", size: int = 12):

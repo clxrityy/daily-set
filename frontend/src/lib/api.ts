@@ -15,6 +15,9 @@ export type SubmitResult = SubmitResultOk | SubmitResultErr
 export type Leader = { username: string; best: number; completed_at?: string | null; sets_found?: number; effective?: number }
 export type LeaderboardResponse = { date: string; leaders: Leader[] }
 export type FoundSetsResponse = { username: string; date: string; sets: Card[][] }
+export type AggregatePeriod = 'weekly' | 'monthly'
+export type AggregateLeader = { username: string; days_played: number; avg_effective: number; best: number; total_sets: number }
+export type AggregateLeaderboardResponse = { period: AggregatePeriod; start: string; end: string; leaders: AggregateLeader[] }
 
 export async function enhancedFetch(url: string, options: RequestInit & { timeout?: number } = {}) {
     const { timeout = 10000, ...fetchOptions } = options
@@ -61,6 +64,15 @@ export async function loadLeaderboard(params?: { date?: string; limit?: number }
     if (typeof limit === 'number') qs.set('limit', String(limit))
     const url = qs.toString() ? `/api/leaderboard?${qs.toString()}` : '/api/leaderboard'
     const res = await enhancedFetch(url)
+    return res.json()
+}
+
+export async function loadAggregateLeaderboard(params: { period: AggregatePeriod; date?: string; limit?: number }): Promise<AggregateLeaderboardResponse> {
+    const qs = new URLSearchParams()
+    qs.set('period', params.period)
+    if (params.date?.trim()) qs.set('date', params.date.trim())
+    if (typeof params.limit === 'number') qs.set('limit', String(params.limit))
+    const res = await enhancedFetch(`/api/leaderboard/aggregate?${qs.toString()}`)
     return res.json()
 }
 

@@ -5,7 +5,7 @@ Handles schema changes and index creation.
 
 from sqlmodel import SQLModel, Field, create_engine, text, Session, select
 from typing import Optional
-from datetime import datetime
+from datetime import datetime, timezone
 import os
 import logging
 
@@ -58,7 +58,7 @@ def apply_migration(engine, migration_name: str, migration_sql: str):
                     session.execute(text(statement))
             
             # Record the migration
-            migration = Migration(name=migration_name, applied_at=datetime.now())
+            migration = Migration(name=migration_name, applied_at=datetime.now(timezone.utc))
             session.add(migration)
             session.commit()
             
@@ -119,7 +119,7 @@ def run_migrations():
         # Record as applied if not already tracked
         if not has_migration_been_applied(engine, "003_add_completed_at"):
             with Session(engine) as session:
-                session.add(Migration(name="003_add_completed_at", applied_at=datetime.now()))
+                session.add(Migration(name="003_add_completed_at", applied_at=datetime.now(timezone.utc)))
                 session.commit()
             logger.info("Migration 003_add_completed_at already present (column exists); recorded as applied")
     

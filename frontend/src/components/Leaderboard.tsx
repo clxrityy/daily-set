@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import type { Leader, LeaderboardResponse, FoundSetsResponse } from '../lib/api'
 import { loadLeaderboard, loadFoundSets } from '../lib/api'
 import { FoundSetsGallery } from './FoundSetsGallery'
+import { fmtSeconds } from '../lib/format'
 
 export function Leaderboard({ date, limit = 8, realtime = true }: { readonly date?: string; readonly limit?: number; readonly realtime?: boolean }) {
     const [data, setData] = useState<LeaderboardResponse | null>(null)
@@ -143,12 +144,6 @@ export function Leaderboard({ date, limit = 8, realtime = true }: { readonly dat
 
     const leaders: Leader[] = data.leaders || []
 
-    // Helper: format seconds as mm:ss
-    const fmt = (secs: number) => {
-        const m = Math.floor(secs / 60).toString().padStart(2, '0')
-        const s = (secs % 60).toString().padStart(2, '0')
-        return `${m}:${s}`
-    }
     // Detect ties on whole seconds
     const counts = new Map<number, number>()
     for (const l of leaders) counts.set(l.best, (counts.get(l.best) || 0) + 1)
@@ -221,7 +216,7 @@ export function Leaderboard({ date, limit = 8, realtime = true }: { readonly dat
                                             </button>
                                         </td>
                                         <td>
-                                            {fmt(l.best)} {tie && <span className="tie-badge" title="Same second as another score">tie</span>}
+                                            {fmtSeconds(l.best)} {tie && <span className="tie-badge" title="Same second as another score">tie</span>}
                                         </td>
                                         <td className="col-completed">{fmtClock(l.completed_at)}</td>
                                     </tr>

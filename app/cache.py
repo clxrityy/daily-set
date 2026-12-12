@@ -154,6 +154,32 @@ def invalidate_leaderboard_cache(date: str) -> None:
     _cache.delete(cache_key)
 
 
+def _aggregate_key(period: str, start: str) -> str:
+    return f"leaderboard_agg:{period}:{start}"
+
+
+def cache_aggregate_leaderboard(period: str, start: str, leaderboard: list, ttl_seconds: int = 300) -> None:
+    """Cache a weekly/monthly aggregate leaderboard keyed by period and its start date"""
+    _cache.set(_aggregate_key(period, start), leaderboard, ttl_seconds)
+
+
+def get_cached_aggregate_leaderboard(period: str, start: str) -> Optional[list]:
+    """Get a cached weekly/monthly aggregate leaderboard"""
+    return _cache.get(_aggregate_key(period, start))
+
+
+def invalidate_aggregate_leaderboard_cache(date: str) -> None:
+    """Invalidate the weekly and monthly aggregates that contain the given date"""
+    from .game import PERIODS, period_bounds
+
+    for period in PERIODS:
+        try:
+            start, _ = period_bounds(period, date)
+        except ValueError:
+            continue
+        _cache.delete(_aggregate_key(period, start))
+
+
 def cleanup_cache_periodically():
     """Cleanup function that can be called periodically"""
     expired_count = _cache.cleanup_expired()
