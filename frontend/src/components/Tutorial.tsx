@@ -160,16 +160,56 @@ export function Tutorial({ variant, onDone }: { readonly variant: 'inline' | 'mo
     )
 }
 
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
 export function TutorialModal({ onClose }: { readonly onClose: () => void }) {
+    const dialogRef = useRef<HTMLDivElement>(null)
+    // App passes a new onClose on every render (its timer re-renders each second),
+    // so read it through a ref; the effect below must only run on mount/unmount
+    const onCloseRef = useRef(onClose)
+    onCloseRef.current = onClose
+
     useEffect(() => {
-        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+        const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        const dialog = dialogRef.current
+        const focusables = () => (dialog ? Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE)) : [])
+        focusables()[0]?.focus()
+
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                onCloseRef.current()
+                return
+            }
+            if (e.key !== 'Tab' || !dialog) return
+            // keep Tab / Shift+Tab inside the dialog; the list is re-read because
+            // the tutorial's buttons change (Prev disables, Next becomes "Got it")
+            const items = focusables()
+            const first = items[0]
+            const lastItem = items[items.length - 1]
+            if (!first || !lastItem) return
+            const active = document.activeElement
+            if (!dialog.contains(active)) {
+                e.preventDefault()
+                first.focus()
+            } else if (e.shiftKey && active === first) {
+                e.preventDefault()
+                lastItem.focus()
+            } else if (!e.shiftKey && active === lastItem) {
+                e.preventDefault()
+                first.focus()
+            }
+        }
         window.addEventListener('keydown', onKey)
-        return () => window.removeEventListener('keydown', onKey)
-    }, [onClose])
+        return () => {
+            window.removeEventListener('keydown', onKey)
+            if (opener?.isConnected) opener.focus()
+        }
+    }, [])
 
     return (
         <div className="modal-overlay" onClick={onClose}>
             <div
+                ref={dialogRef}
                 className="modal-card tutorial-modal"
                 role="dialog"
                 aria-modal="true"

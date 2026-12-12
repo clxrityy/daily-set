@@ -76,4 +76,32 @@ describe('AggregateLeaderboard', () => {
         render(<AggregateLeaderboard period="weekly" />)
         expect(await screen.findByText(/too many requests/i)).toBeInTheDocument()
     })
+
+    it('retries a failed period request for the same date', async () => {
+        mockLoad.mockResolvedValueOnce(PAST_WEEK)
+        render(<AggregateLeaderboard period="weekly" />)
+        await screen.findByText('alice')
+
+        mockLoad.mockRejectedValueOnce({ detail: 'Network down' })
+        fireEvent.click(screen.getByRole('button', { name: /previous week/i }))
+        expect(await screen.findByText(/network down/i)).toBeInTheDocument()
+
+        mockLoad.mockResolvedValueOnce({ ...PAST_WEEK, start: '2025-02-24', end: '2025-03-02' })
+        fireEvent.click(screen.getByRole('button', { name: /retry/i }))
+        await waitFor(() => expect(mockLoad).toHaveBeenCalledTimes(3))
+        expect(mockLoad).toHaveBeenLastCalledWith({ period: 'weekly', date: '2025-03-02', limit: 25 })
+        expect(await screen.findByText('alice')).toBeInTheDocument()
+        expect(screen.queryByText(/network down/i)).not.toBeInTheDocument()
+    })
+
+    it('can recover from an initial load failure', async () => {
+        mockLoad.mockRejectedValueOnce({ detail: 'Network down' })
+        render(<AggregateLeaderboard period="weekly" />)
+        expect(await screen.findByText(/network down/i)).toBeInTheDocument()
+
+        mockLoad.mockResolvedValueOnce(PAST_WEEK)
+        fireEvent.click(screen.getByRole('button', { name: /retry/i }))
+        expect(await screen.findByText('alice')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: /previous week/i })).toBeEnabled()
+    })
 })

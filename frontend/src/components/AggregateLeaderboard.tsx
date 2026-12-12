@@ -29,6 +29,8 @@ export function AggregateLeaderboard({ period, limit = 25 }: { readonly period: 
     const [data, setData] = useState<AggregateLeaderboardResponse | null>(null)
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
+    // bumped by Retry so a failed request can be re-run for the same anchor
+    const [attempt, setAttempt] = useState(0)
 
     useEffect(() => {
         let cancelled = false
@@ -39,7 +41,7 @@ export function AggregateLeaderboard({ period, limit = 25 }: { readonly period: 
             .catch((e) => { if (!cancelled) setError(e?.detail || e?.message || 'Failed to load leaderboard') })
             .finally(() => { if (!cancelled) setLoading(false) })
         return () => { cancelled = true }
-    }, [period, anchor, limit])
+    }, [period, anchor, limit, attempt])
 
     const noun = period === 'weekly' ? 'week' : 'month'
     const isCurrent = !data || data.end >= todayUTC()
@@ -68,7 +70,12 @@ export function AggregateLeaderboard({ period, limit = 25 }: { readonly period: 
                 >›</button>
             </div>
 
-            {error && <div className="error">{error}</div>}
+            {error && (
+                <div className="error agg-error" role="alert">
+                    <span>{error}</span>
+                    <button type="button" className="agg-retry" onClick={() => setAttempt((n) => n + 1)}>Retry</button>
+                </div>
+            )}
 
             {!error && !loading && leaders.length === 0 && (
                 <div className="agg-empty">No completions this {noun} yet.</div>
