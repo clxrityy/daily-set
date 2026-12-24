@@ -1,8 +1,8 @@
-fastapi==0.167.0
-uvicorn[standard]==0.56.0
-sqlmodel==0.0.50
+fastapi==0.168.3
+uvicorn[standard]==0.58.0
+sqlmodel==0.0.51
 aiofiles==25.1.0
-python-multipart==0.0.34
+python-multipart==0.0.37
 httpx2==2.18.1
 pytest==9.2.0
 pytest-cov==7.1.0
